@@ -84,6 +84,30 @@
 - `Destruct` 可能因蓝图事件未绑定而**不触发**，清理逻辑不能只写在 `Destruct`，主动关闭路径必须自己清。
 - 反向风险（防重复打开）：缓存命中的"复用现有实例"分支必须校验实例是否 `UE.IsValid`；**不能**用"调用某接口不报错"当有效性判定——UGC 侧对已销毁 UObject 常只写一条 `LuaException` 日志、`pcall` 仍返回 true，于是复用失效实例并静默失败。
 
+### 7.1 抬到高层后必须同时处理命中穿透
+
+- 症状：全屏自定义界面盖住和平原生入口（例如 `UGC_GMEntrance_UIBP`）；把入口重挂到 `UI.UISlot.MainUISlot_High` 后入口能显示，但自定义界面按钮全部点不动。
+- 根因边界：高层挂点只解决绘制层级，不自动解决 Slate 命中。若入口根控件本身是 `Visible`，其全屏/大面积布局会截获点击。
+- 已验证处理顺序：
+  1. `RemoveFromSlot(widget)` 摘除原挂点；
+  2. `AddToSlot(widget, "UI.UISlot.MainUISlot_High", zOrder)` 抬层；
+  3. 对入口**根控件**设置 `SetVisibility(ESlateVisibility.SelfHitTestInvisible)`。
+- `SelfHitTestInvisible` 语义：控件自身仍绘制，但不参与自身命中；子按钮保留命中，未被子控件覆盖的区域不会拦截下层界面点击。
+- 不要用 `HitTestInvisible` 替代：它会让整棵子树都不参与命中，入口按钮也会失效。不要用 `Collapsed/Hidden`：会直接不显示。
+- 证据状态：**项目实测（IslandAuctionKing）**。PIE DebugID `_dkck7pxym2m281` 中，仅抬层不设穿透会出现“入口可见、主界面点击无效”；补齐 `SelfHitTestInvisible` 后入口可用且主界面恢复点击。
+- 官方依据：`raw/docs/wiki/进阶内容/UI系统/20097_和平控件锚点.md`（`UI.UISlot.MainUISlot_High` 为和平主界面高层锚点）；`raw/docs/api/class/Others/UGCWidgetUtility.md`（`AddToSlot` / `RemoveFromSlot` / `SetWidgetVisible`）；`ESlateVisibility` 枚举定义。
+
+### 7.2 同一界面防「双窗口」：缓存 + 类扫描 + 就地回收
+
+- 只靠业务缓存（`UIUtils.LoadedUIWidgets[name]`）防重复打开不够：`Construct` 中途异常、`Destruct` 不触发、清缓存与销毁动作脱节，都会让缓存与实际存活实例不一致，连点后仍会叠出第二个窗口。
+- 可复用三层写法（均已在本机 UGC 客户端验证可用）：
+  1. 缓存快速复用：命中且 `UE.IsValid` 通过时直接 `ShowWidget`；
+  2. 类扫描兜底：`UGCWidgetUtility.GetAllWidgetsOfClass(WidgetClass, false)` 枚举全部存活实例，`(WidgetClass, true)` 枚举已挂挂点实例（客户端 API，官方文档 `raw/docs/api/class/Others/UGCWidgetUtility.md` 的 `GetAllWidgetsOfClass`）；扫描失败要能退回纯缓存逻辑，不能因为扫描不可用就失效；
+  3. 就地回收：保留一个实例（优先缓存、其次已挂挂点实例），其余统一 `HideWidget → RemoveFromSlot → RemoveFromViewport → DestroyWidget`；没有任何可复用实例时先清孤儿再创建，创建后**先登记缓存**再 `AddToViewport`，入视口失败要清缓存并销毁。
+- 两个语义细节：`ShowWidget` 官方要求控件**已挂到挂点槽**（`raw/docs/api/class/Others/UGCWidgetUtility.md`），所以"保留哪一个"优先选已挂挂点实例；枚举返回表的 `#` 可能不稳定，应先用 `ipairs` 收进本地稠密表再计数/判空。
+- 项目实测：pet_paradise 2026-10-09 PIE（DebugID `_dkck7q5uqmo8w7`）连续 3 次触发仓库按钮后 `AllCount=1, SlottedCount=1`；预置 3 个仓库 UI 实例后点击一次，`SlottedCount` 回收为 1，且无 `Map.h:586` 断言。记录见 [2026-10-09 iPad11 仓库页双窗口日志复核与修复加固](../../../pet_paradise/开发记录/2026-10-09_iPad11仓库页双窗口日志复核与修复加固.md)。
+- 连点动效注意：防重复分支不应再次启动同一控件的点击缩放链——上一段 Tween「刚自然完成、完成回调尚未摘除句柄组」时再 `KillTween` 会触发 `Map.h:586 Pair != nullptr` 断言，详见 [绿洲 UI 动效与 Tween](绿洲UI动效与Tween.md)。
+
 ---
 
 ## 八、相关页面

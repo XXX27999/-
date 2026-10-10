@@ -2,9 +2,9 @@
 
 > 类型：通用知识
 > 主题：把开源抓包工具 ccglass 封装成 Windows 桌面软件并中文化，用于查询 Codex 的 Token 消耗、缓存命中、耗时与费用
-> 适用范围：`D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\`（`CodexTokenGlass.exe` + `runtime\node.exe` + `ccglass\` + `StartService.cmd`）；链路 `Codex -> 9911 -> 8787 -> 上游`
+> 适用范围：`D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\`（`CodexTokenGlass.exe` + `runtime\node.exe` + `ccglass\` + `StartService.cmd`）；链路 `Codex -> 9911 -> 8787 -> 上游`
 > 证据状态：项目实测（2026-09-23 冷启动、请求抓取、用量汇总、窗口关闭后服务存活、二次启动复用均实测通过；2026-09-24 历史删除、Token 估算口径与大会话删除性能修复实测通过）
-> 来源：上游仓库 https://github.com/jianshuo/ccglass ；封装源码 `C:\Users\Administrator\Documents\Codex\2026-09-23\https-github-com-jianshuo-ccglass-https\work\CodexTokenGlass`；配置备份 `C:\Users\Administrator\.codex\backups\ccglass\`
+> 来源：上游仓库 https://github.com/jianshuo/ccglass ；封装源码 `D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\开发源码\`（2026-09-28 由 C 盘开发目录整体迁入，C 盘副本已删除）；配置备份 `C:\Users\Administrator\.codex\backups\ccglass\`
 > 更新时间：2026-09-24（补充：左侧历史单条/批量/整会话删除；估算规则改为整包估算并重新标定 CJK 权重；修复大会话删除后刷新卡死）
 > 关联主题：工具与流程 / Codex 上下文与用量 / 本地中转代理
 > 排除范围：不涉及 UGC 工程内 Lua、蓝图、UI 资产或任何 PIE 逻辑；不改动 `raw/docs/`
@@ -37,15 +37,15 @@
 
 ### 启动与查看
 
-1. 双击 `D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\CodexTokenGlass.exe`。
+1. 双击 `D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\CodexTokenGlass.exe`。
 2. 程序自动：检查 `9912` 是否已就绪 → 未就绪则拉起内置 `runtime\node.exe` 运行 `ccglass\bin\ccglass.js proxy` → 打开中文看板。
 3. 看板地址 `http://127.0.0.1:9912`，数据目录 `%USERPROFILE%\.ccglass\codex-desktop`。
 
 ### 命令行用量汇总（中文化后）
 
 ```powershell
-& "D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\runtime\node.exe" `
-  "D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\ccglass\bin\ccglass.js" `
+& "D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\runtime\node.exe" `
+  "D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\ccglass\bin\ccglass.js" `
   usage --dir "$env:USERPROFILE\.ccglass\codex-desktop"
 ```
 
@@ -64,8 +64,8 @@
 ### 命令行删除历史抓包
 
 ```powershell
-& "D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\runtime\node.exe" `
-  "D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\ccglass\bin\ccglass.js" `
+& "D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\runtime\node.exe" `
+  "D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\ccglass\bin\ccglass.js" `
   rm-entry "2026-09-24T11-08-38-398/0001" "2026-09-24T11-08-38-398/0002" `
   --dir "$env:USERPROFILE\.ccglass\codex-desktop"
 ```
@@ -161,6 +161,7 @@ Get-NetTCPConnection -LocalPort 9911 -State Listen |
 - **`custom.base_url` 已指向 `9911` 但新对话仍没有数据**：检查实际 `model_provider`。若为 `openai`，还要将根级 `openai_base_url` 改为 `http://127.0.0.1:9911/v1`，然后完整重启 Codex；本机 `57321` 仍作为 `9911 -> 8787` 的上游中继保留。
 - **服务已运行但旧看板看不到新对话**：先刷新看板页面；本版本 `app.js` 会每 2 秒刷新会话列表，并在 SSE 断线后自动重连。验证 `/api/sessions` 的 `live` 是否变化、对应 `/api/requests?session=<live>` 是否有新条目；若无条目，再检查当前对话是否已重新加载指向 `9911` 的配置。
 - **9911 能看到请求但对话仍无法完成**：检查 `C:\Users\Administrator\.codex\apihub_schema_proxy.log`。本机 2026-09-23 实测，`8787` 若直连 `https://apihub.veletis.com` 会返回 `401 invalid_api_key`，表现为 `9911` 中出现 `/v1/responses` 但全部失败；已将 `C:\Users\Administrator\.codex\apihub_schema_proxy.py` 的上游恢复为 `http://127.0.0.1:57321`，并验证 `57321`、`8787`、`9911` 的 `/v1/models` 均返回 `200`。修复后必须完整重启 Codex Desktop，让已打开会话重新加载 `http://127.0.0.1:9911/v1`；旧失败记录不会自动变成成功。
+- **同一线程持续报 `upstream 400: ...,"NEW_CONVERSATION"]}`**：这不是 Token 统计问题，而是 Codex 协作子智能体/`create_thread` 历史中的协议标记被第三方上游拒绝；当前若把 `custom.base_url` 直连 `https://www.mcgrox.top/`，请求会绕过 `8787` 的 schema 改写。先按 [Codex NEW_CONVERSATION 400 排障](./Codex%20NEW_CONVERSATION%20400排障.md) 恢复 8787 代理链路并完整重启 Codex。
 
 ## 相关页面
 
@@ -168,7 +169,7 @@ Get-NetTCPConnection -LocalPort 9911 -State Listen |
 - [AI 配置归档与软件调用全局提示词](./AI配置归档与软件调用全局提示词.md)
 - [Codex Sol 与 Luna 分工模式](./Codex-Sol与Luna分工模式.md)
 - [2026-09-24 CodexTokenGlass 大会话删除失效修复](../来源记录/2026-09-24_CodexTokenGlass大会话删除失效修复.md)
-- **工具目录**：`D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\`
+- **工具目录**：`D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\`（原 `工具\CodexTokenGlass\`，2026-09-28 目录中文化）
 
 ## 待查证
 

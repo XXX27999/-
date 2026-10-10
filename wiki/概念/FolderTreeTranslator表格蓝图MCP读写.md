@@ -3,7 +3,7 @@
 > 本页只做导航，**完整正文、代码与验证记录在 Raw**：
 > [FolderTreeTranslator 表格蓝图 MCP 读写](../../raw/知识/通用/工具与流程/FolderTreeTranslator表格蓝图MCP读写.md)
 
-工具 `D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator` 从 1.4.0 起自带 DataTable 读写：
+工具 `D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器` 从 1.4.0 起自带 DataTable 读写：
 Python 直连 UGCAskQ MCP，按路径 / 表名定位表格，读取行数据，编辑后经 Plan → Execute 回写。
 
 ## 要点

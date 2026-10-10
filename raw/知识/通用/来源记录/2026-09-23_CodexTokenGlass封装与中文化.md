@@ -2,7 +2,7 @@
 
 > 类型：来源记录
 > 主题：把 ccglass 封装为中文化 Windows 桌面工具，接入 Codex Token 消耗查询
-> 适用范围：`D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\`
+> 适用范围：`D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\`
 > 证据状态：项目实测（本机 2026-09-23 全流程验证通过）
 > 来源：用户需求「制作成一个软件并完成中文化，存放于知识库工具中」；上游 https://github.com/jianshuo/ccglass
 > 更新时间：2026-09-23
@@ -62,9 +62,9 @@
 
 ## 交付路径
 
-- 工具：`D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\`
-- 说明：`D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\README.md`
-- 后台启动：`D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\StartService.cmd`
+- 工具：`D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\`
+- 说明：`D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\README.md`
+- 后台启动：`D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\StartService.cmd`
 - 桌面快捷方式：`C:\Users\Administrator\Desktop\ccglass Token 看板.lnk`
 - 开始菜单快捷方式：`C:\Users\Administrator\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\ccglass Token 看板.lnk`
 

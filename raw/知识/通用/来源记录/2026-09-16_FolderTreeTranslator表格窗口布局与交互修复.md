@@ -2,7 +2,7 @@
 
 > 类型：来源记录 / 工具与流程
 > 日期：2026-09-16
-> 范围：知识库工具 `D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator`（版本 1.5.1 → 1.5.2）
+> 范围：知识库工具 `D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器`（版本 1.5.1 → 1.5.2）
 > 项目：通用工具（不依赖具体地图项目；验证不连编辑器，service 用桩替换）
 > 证据状态：本机 Tk 8.6 行为实测 + 源码验证 + 冻结版 exe 冒烟
 > 正文：[FolderTreeTranslator 表格蓝图 MCP 读写](../工具与流程/FolderTreeTranslator表格蓝图MCP读写.md) 第八·补三节
@@ -76,7 +76,7 @@
 
 ## 七、产物
 
-- exe：`D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator\dist\FolderTreeTranslator.exe`
+- exe：`D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器\dist\FolderTreeTranslator.exe`
 - **12.00 MB**，SHA256 `a31abf0f98793a89c7d642e7dabc04848f99722da68eaf53019a7182df50712d`
 - 冒烟：主窗口标题 `绿洲起源 · 文件夹结构整理工具  v1.5.2`，启动存活、正常终止
 - 构建脚本：`备份\FolderTreeTranslator\20260916_表格窗口布局与单例\build_exe.py`

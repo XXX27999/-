@@ -14,7 +14,7 @@
 ## 一、核心结论
 
 1. `.uasset` → JSON 的同步逻辑本身不变：只用 UAssetGUI 的 `tojson` 子命令，按 `LastWriteTime` 做增量跳过，转换后清理「源 `.uasset` 已删除」的孤儿 JSON。
-2. **工具与产物都要在知识库侧，不在 UGC 工程内**：脚本与 exe 放 `工具\UAssetToJsonConverter\`，JSON 镜像放 `raw\<项目名>\_JsonOutput\`。工程目录里再出现 `ConvertUAssetToJson.ps1` 或 `_JsonOutput\` 都属回退。
+2. **工具与产物都要在知识库侧，不在 UGC 工程内**：脚本与 exe 放 `工具\UAsset转JSON工具\`，JSON 镜像放 `raw\<项目名>\_JsonOutput\`。工程目录里再出现 `ConvertUAssetToJson.ps1` 或 `_JsonOutput\` 都属回退。
 3. 路径全部参数化，不再靠「脚本自己所在目录」推断工程根：默认工程根与输出根为常量，可用 `--project` / `--output` 覆盖。
 4. 输出根在工程外并不会让增量判断失效，**前提是迁移镜像时保留 `LastWriteTime`**（用 `copy2` 而非普通复制）。实测保留后 284 个 `.uasset` 中 133 个命中跳过。
 5. JSON 的地位不变：只读核查、字段补充、差异定位；**不保证是最新蓝图状态**，读之前必须先同步，禁止编辑 JSON 或用 JSON 覆盖 `.uasset`。
@@ -24,8 +24,8 @@
 
 | 项目 | 绝对路径 |
 | --- | --- |
-| exe（双击即用） | `D:\知识库\和平精英绿洲起源\工具\UAssetToJsonConverter\dist\UAssetToJsonConverter.exe` |
-| 源码（可改） | `D:\知识库\和平精英绿洲起源\工具\UAssetToJsonConverter\UAssetToJsonConverter.py` |
+| exe（双击即用） | `D:\知识库\和平精英绿洲起源\工具\UAsset转JSON工具\dist\UAssetToJsonConverter.exe` |
+| 源码（可改） | `D:\知识库\和平精英绿洲起源\工具\UAsset转JSON工具\UAssetToJsonConverter.py` |
 | 原始 ps1 原件 | `D:\知识库\和平精英绿洲起源\备份\IslandAuctionKing\20260916_工程外置资料迁移\ConvertUAssetToJson_原件.ps1` |
 | JSON 输出根（默认） | `D:\知识库\和平精英绿洲起源\raw\IslandAuctionKing\_JsonOutput\` |
 | 外部依赖 | `C:\Program Files (x86)\UAssetGUI.exe`（必须存在） |
@@ -43,7 +43,7 @@
 调用方式：
 
 ```powershell
-$EXE = 'D:\知识库\和平精英绿洲起源\工具\UAssetToJsonConverter\dist\UAssetToJsonConverter.exe'
+$EXE = 'D:\知识库\和平精英绿洲起源\工具\UAsset转JSON工具\dist\UAssetToJsonConverter.exe'
 
 # 1) 环境自检（依赖、路径、uasset 命中数、输出是否误落在工程内）
 Start-Process -FilePath $EXE -ArgumentList @('--selftest', "$env:TEMP\selftest.json") -Wait -PassThru
@@ -111,8 +111,8 @@ Start-Process -FilePath $EXE
 
 ```powershell
 $py    = 'C:\Users\Administrator\AppData\Local\Programs\Python\Python312\python.exe'   # 必须用带 tkinter 的 3.12
-$TOOL  = 'D:\知识库\和平精英绿洲起源\工具\UAssetToJsonConverter'
-$BUILD = 'D:\知识库\和平精英绿洲起源\备份\工具\UAssetToJsonConverter-build'
+$TOOL  = 'D:\知识库\和平精英绿洲起源\工具\UAsset转JSON工具'
+$BUILD = 'D:\知识库\和平精英绿洲起源\备份\工具\UAsset转JSON工具-build'
 
 & $py -m py_compile "$TOOL\UAssetToJsonConverter.py"
 & $py -m PyInstaller --noconfirm --clean --onefile --windowed --name UAssetToJsonConverter `
@@ -145,9 +145,9 @@ $BUILD = 'D:\知识库\和平精英绿洲起源\备份\工具\UAssetToJsonConver
 
 | 文件 | 大小(B) | SHA256 |
 | --- | --- | --- |
-| `工具\UAssetToJsonConverter\UAssetToJsonConverter.py`（改后） | 28464 | `2D0F0E47EBF4596C278B82E2F77D475A7C6524BB9FDC9E77143C0E76EBC715FB` |
-| `工具\UAssetToJsonConverter\dist\UAssetToJsonConverter.exe`（改后） | 11404218 | `76BB8C8582A6399BB467E5F1CFD4CE4A91C75CC711C6DD8AF4814B712F5F6F9F` |
-| `工具\UAssetToJsonConverter\README.md`（改后） | 4634 | `EE9C0877B74296E9265617E4A0AB1EC2FE9EEDA651A4F0CBD2402A009FBCA594` |
+| `工具\UAsset转JSON工具\UAssetToJsonConverter.py`（改后） | 28464 | `2D0F0E47EBF4596C278B82E2F77D475A7C6524BB9FDC9E77143C0E76EBC715FB` |
+| `工具\UAsset转JSON工具\dist\UAssetToJsonConverter.exe`（改后） | 11404218 | `76BB8C8582A6399BB467E5F1CFD4CE4A91C75CC711C6DD8AF4814B712F5F6F9F` |
+| `工具\UAsset转JSON工具\README.md`（改后） | 4634 | `EE9C0877B74296E9265617E4A0AB1EC2FE9EEDA651A4F0CBD2402A009FBCA594` |
 | 备份 `dist\UAssetToJsonConverter.exe`（改前） | 11376464 | `6E071BE6777044994A2D2DE7AD1DDF580B58999E206F904321BCFE33DD3A8D5D` |
 
 验证结果（证据状态：项目实测）：

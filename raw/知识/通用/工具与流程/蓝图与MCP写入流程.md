@@ -33,10 +33,10 @@
 
 ```powershell
 # 图形界面：双击，或
-Start-Process 'D:\知识库\和平精英绿洲起源\工具\UAssetToJsonConverter\dist\UAssetToJsonConverter.exe'
+Start-Process 'D:\知识库\和平精英绿洲起源\工具\UAsset转JSON工具\dist\UAssetToJsonConverter.exe'
 
 # 命令行增量转换（--windowed exe 不回显 stdout，用 --report 落盘再读）
-$EXE = 'D:\知识库\和平精英绿洲起源\工具\UAssetToJsonConverter\dist\UAssetToJsonConverter.exe'
+$EXE = 'D:\知识库\和平精英绿洲起源\工具\UAsset转JSON工具\dist\UAssetToJsonConverter.exe'
 Start-Process -FilePath $EXE -ArgumentList @('--mode','convert','--report',"$env:TEMP\convert.json") -Wait -PassThru
 
 # 持续监视资产变化（每 2 秒轮询）

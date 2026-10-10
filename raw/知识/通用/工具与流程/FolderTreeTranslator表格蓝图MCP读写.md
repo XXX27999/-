@@ -2,7 +2,7 @@
 
 > 类型：通用知识 / 工具与流程
 > 主题：FolderTreeTranslator / UGCAskQ MCP / DataTable 读取与回写
-> 适用范围：所有地图项目；知识库工具 `D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator`
+> 适用范围：所有地图项目；知识库工具 `D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器`
 > 证据状态：项目实测（IslandAuctionKing，2026-09-15）+ 官方 MCP 规则推导；1.5.1 卡住修复为项目实测 + 本机 Tk 线程行为实测；1.5.2 布局/单例/行名为本机 Tk 行为实测 + 源码验证
 > 来源：本次会话（2026-09-15）为 FolderTreeTranslator 增加表格蓝图数据读写功能并实测；2026-09-15 追加「表格窗口卡住」根因定位与修复；2026-09-16 追加「表格窗口布局与交互、窗口单例、行名规则、SSE 健壮性」（1.5.2）
 > 更新时间：2026-09-16
@@ -151,7 +151,7 @@ rows   = dt.data_table_as_dict()          # {行名: UScriptStruct}
 ```powershell
 # 读取并打印（按表名定位），同时导出 JSON
 & "C:\Users\Administrator\AppData\Local\Programs\Python\Python312\python.exe" `
-  "D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator\FolderTreeTranslator.py" `
+  "D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器\FolderTreeTranslator.py" `
   --project "D:\WeGameApps\rail_apps\OasisEraEditor(2001776)\ShadowTrackerExtra\UGCProjects\IslandAuctionKing" `
   --table UIConfigTable --table-json "D:\...\UIConfigTable_dump.json"
 ```
@@ -178,7 +178,7 @@ rows   = dt.data_table_as_dict()          # {行名: UScriptStruct}
   `os.remove`（报 `[safe-delete] trash-failed`，build exit=1）。绕法：加
   `--distpath dist_new` 打到新目录，再用 Python `open(旧exe,'wb')` 截断覆盖（不走删除，成功）。
 - **推荐做法（1.5.1 起）**：把 `--distpath` / `--workpath` / `--specpath` 全部指向知识库备份目录，
-  构建后再截断覆盖到 `工具\FolderTreeTranslator\dist\`，工具目录不会堆中间产物。
+  构建后再截断覆盖到 `工具\文件夹树翻译器\dist\`，工具目录不会堆中间产物。
   可直接复用 `备份\FolderTreeTranslator\20260915_表格读写卡住修复\build_exe.py`
   （1.5.2 构建用的是 `备份\FolderTreeTranslator\20260916_表格窗口布局与单例\build_exe.py`，同一套模式）。
 - 新 exe 冒烟（1.5.2）：**12.00 MB**，SHA256 `a31abf0f9879…df50712d`，
@@ -431,9 +431,9 @@ keep-alive / 心跳），`json.loads` 出来是 `int`，直接 `.get("id")` 会�
 ### AUX-20260915-001 FolderTreeTranslator 表格 MCP 模块
 
 - 文件绝对路径：
-  - `D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator\oasis_mcp_client.py`
-  - `D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator\oasis_datatable.py`
-  - `D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator\oasis_table_ui.py`
+  - `D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器\oasis_mcp_client.py`
+  - `D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器\oasis_datatable.py`
+  - `D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器\oasis_table_ui.py`
 - 文件类型：Python
 - 关联实体：`ue.resolve_asset`、`ue.list_assets`、`data_table_as_dict`、`data_table_modify_row`、`data_table_add_row`、`data_table_remove_row`、`ue_plan_submit`、资产路径 `/IslandAuctionKing/Asset/Data/Table/Customized/UI/UIConfigTable`
 - 用途：让知识库工具不经 AI 客户端直接读写编辑器表格蓝图数据

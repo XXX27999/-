@@ -2,7 +2,7 @@
 
 > 类型：来源记录 / 工具与流程
 > 日期：2026-09-15
-> 范围：知识库工具 `D:\知识库\和平精英绿洲起源\工具\FolderTreeTranslator`（版本 1.5.0 → 1.5.1）
+> 范围：知识库工具 `D:\知识库\和平精英绿洲起源\工具\文件夹树翻译器`（版本 1.5.0 → 1.5.1）
 > 项目：IslandAuctionKing（编辑器 MCP 端口 12463）
 > 证据状态：项目实测 + 本机 Tk 线程行为实测
 > 正文：[FolderTreeTranslator 表格蓝图 MCP 读写](../工具与流程/FolderTreeTranslator表格蓝图MCP读写.md) 第八·补二节

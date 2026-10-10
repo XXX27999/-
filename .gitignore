@@ -23,12 +23,12 @@
 **/*.pak
 **/node_modules/
 **/.venv/
-/工具/outputs/
-/工具/platform-tools/
+/工具/工具输出/
+/工具/安卓平台工具/
 
 # Generated asset dumps are reproducible from the editor and can be very large.
 **/_JsonOutput/
 
 # Local credential-bearing configuration must stay out of the public repository.
-/工具/outputs/relay-latency-probe/settings.json
+/工具/工具输出/relay-latency-probe/settings.json
 /工具/AI配置归档/plugins/workbuddy/04_workbuddy_models.json

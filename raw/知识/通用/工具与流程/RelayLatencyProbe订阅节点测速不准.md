@@ -2,7 +2,7 @@
 
 > 类型：通用知识
 > 主题：Clash Verge / mihomo 订阅节点的 AI 中转站首字延迟测速算法；streaming SSE 停表精度
-> 适用范围：`D:\知识库\和平精英绿洲起源\工具\outputs\relay-latency-probe`（源码 `app.py` / `engine.py` / `clash_mihomo.py`，产物 `RelayLatencyProbe.exe`）
+> 适用范围：`D:\知识库\和平精英绿洲起源\工具\工具输出\relay-latency-probe`（源码 `app.py` / `engine.py` / `clash_mihomo.py`，产物 `RelayLatencyProbe.exe`）
 > 证据状态：项目实测（2026-09-16 离线自测 `test_pick_best.py` 全绿、`test_compare.py` 新旧对照）；推理归纳（未连真实订阅做端到端验证）
 > 来源：`app.py`、`engine.py`、`clash_mihomo.py`；备份 `D:\知识库\和平精英绿洲起源\备份\relay-latency-probe\20260916_node_scan_accuracy\`
 > 更新时间：2026-09-16
@@ -64,10 +64,10 @@
 - 重建命令：
 
 ```bat
-cd /d D:\知识库\和平精英绿洲起源\工具\outputs\relay-latency-probe-build
+cd /d D:\知识库\和平精英绿洲起源\工具\工具输出\relay-latency-probe-build
 python -m PyInstaller --noconfirm --onefile --windowed --name RelayLatencyProbe ^
-  --distpath "D:\知识库\和平精英绿洲起源\工具\outputs\relay-latency-probe" ^
-  --workpath "D:\知识库\和平精英绿洲起源\工具\outputs\relay-latency-probe-build\work" ^
-  --specpath "D:\知识库\和平精英绿洲起源\工具\outputs\relay-latency-probe-build" ^
-  "D:\知识库\和平精英绿洲起源\工具\outputs\relay-latency-probe\app.py"
+  --distpath "D:\知识库\和平精英绿洲起源\工具\工具输出\relay-latency-probe" ^
+  --workpath "D:\知识库\和平精英绿洲起源\工具\工具输出\relay-latency-probe-build\work" ^
+  --specpath "D:\知识库\和平精英绿洲起源\工具\工具输出\relay-latency-probe-build" ^
+  "D:\知识库\和平精英绿洲起源\工具\工具输出\relay-latency-probe\app.py"
 ```

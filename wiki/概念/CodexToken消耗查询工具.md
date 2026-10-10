@@ -11,7 +11,7 @@
 
 要点：
 
-1. **入口**：`D:\知识库\和平精英绿洲起源\工具\CodexTokenGlass\CodexTokenGlass.exe`（双击打开中文看板；内置 `runtime\node.exe` 与 `ccglass\`，无需另装 Node）。
+1. **入口**：`D:\知识库\和平精英绿洲起源\工具\Codex令牌消耗查询工具\CodexTokenGlass.exe`（双击打开中文看板；内置 `runtime\node.exe` 与 `ccglass\`，无需另装 Node）。
 2. **链路**：`Codex -> 127.0.0.1:9911（ccglass 抓包）-> 127.0.0.1:8787（既有中转）-> 上游`；看板在 `127.0.0.1:9912`。
 3. **开关**：`C:\Users\<用户名>\.codex\config.toml` 的 `[model_providers.custom]` `base_url` 必须为 `http://127.0.0.1:9911/v1`，改完重启 Codex；程序启动会自动检查并备份改写。
 4. **常驻语义**：关闭窗口只关看板，`9911`/`9912` 继续运行，不打断 Codex 对话；计划任务 `CodexTokenGlass` 登录自启后台服务。
@@ -22,5 +22,5 @@
 9. **合计口径（2026-09-24）**：「实际合计」= 总输入（含缓存）+ 输出，取自 `usage`；「预估合计」= 整个请求 JSON 加响应正文的字符估算。常数已重新标定为中文 `1.12` token/字、其余 `4.6` 字符/token，随数据增长复算偏差稳定在 ±1% 内。`web\app.js` 内同值常量必须与 `src\tokens.js` 同步。
 
 - **Raw 正文**：[CodexTokenGlass 正文](../../raw/知识/通用/工具与流程/CodexToken消耗查询工具.md)
-- **工具目录**：[CodexTokenGlass](../../工具/CodexTokenGlass/)
+- **工具目录**：[Codex令牌消耗查询工具](../../工具/Codex令牌消耗查询工具/)（原 `工具\CodexTokenGlass\`，2026-09-28 目录中文化）
 - **相关概念**：[Codex 上下文超限排障](./Codex上下文超限排障.md)、[AI 配置归档与软件调用全局提示词](./AI配置归档与软件调用全局提示词.md)

@@ -4,7 +4,7 @@ cd /d "%~dp0"
 chcp 65001 >nul
 
 echo [INFO] Launching local official documentation synchronizer...
-powershell -NoProfile -ExecutionPolicy Bypass -File "tools\Sync-OasisDocs.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "脚本工具\Sync-OasisDocs.ps1"
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if "%EXIT_CODE%"=="0" (

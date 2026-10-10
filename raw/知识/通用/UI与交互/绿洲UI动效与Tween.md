@@ -25,7 +25,7 @@
 | `EEasingType` | 官方确认 | 枚举值为 `Linear`、`QuadIn`、`QuadOut`、`QuadInOut` 等，没有 `EaseOutQuad`。 |
 | Wiki 示例 `EEasingType.EaseOutQuad` | 冲突 | 与 API 枚举名不一致。代码优先写 API 名 `QuadOut`；`EaseOutQuad` 是否别名未在本地 API 确认。 |
 | `UUserWidget.PlayAnimation` / `UWidgetAnimation` | 官方确认存在，Lua 可调性未覆盖 | API Language 为 `cpp`。官方 UI 系统 Wiki 无操作页。1.29 只证明编辑器曾修复「UI动画和序列动画轨道编辑」。 |
-| IslandAuctionKing AuctionUIMotionService and UIConfigTable UI.Motion rows | 项目实测 | 2026-09-10 已落地客户端 Tween 封装，并由测试页/拖拽测试 UI 调用；配置行见项目页 [2026-09-10_UIConfigTable_UIMotion行](../../IslandAuctionKing/配置表/2026-09-10_UIConfigTable_UIMotion行.md)。未启动 PIE，不把运行观感写成已验证。 |
+| IslandAuctionKing AuctionUIMotionService and UIConfigTable UI.Motion rows | 项目实测 | 2026-09-10 已落地客户端 Tween 封装，并由测试页/拖拽测试 UI 调用；配置行见项目页 [2026-09-10_UIConfigTable_UIMotion行](../../../IslandAuctionKing/配置表/2026-09-10_UIConfigTable_UIMotion行.md)。未启动 PIE，不把运行观感写成已验证。 |
 
 ## 核心结论
 
@@ -106,7 +106,7 @@ end
 
 官方组合序列是淡入 -> 位移 -> 缩放，用 `UGCTweenSystem.ChainTween(FadeHandler, MoveHandler)` 再 `ChainTween(MoveHandler, ScaleHandler)`。完成时用 `BindCompletedDelegate` 再切页面或显示下一张卡。
 
-pet_paradise 已把上述规则固化成可复用库 `Script/Common/UI/UIMotionKit.lua`：6 档动效令牌 + 6 态状态矩阵 + 句柄组（防二次 Kill）+ 同属性不并行分键 + 服务端拦截 + 减弱动效降级；接入示例与实测校验见 [2026-09-17_UI动效方案与Tween落地](../../pet_paradise/蓝图与UI/2026-09-17_UI动效方案与Tween落地.md)。
+pet_paradise 已把上述规则固化成可复用库 `Script/Common/UI/UIMotionKit.lua`：6 档动效令牌 + 6 态状态矩阵 + 句柄组（防二次 Kill）+ 同属性不并行分键 + 服务端拦截 + 减弱动效降级；接入示例与实测校验见 [2026-09-17_UI动效方案与Tween落地](../../../pet_paradise/蓝图与UI/2026-09-17_UI动效方案与Tween落地.md)。
 
 缓动优先用 API 枚举：点击反馈 `QuadOut`，出现 `QuadOut`/`SineOut`，强调回弹才用 `BackOut`/`ElasticOut`。Wiki 示例里的 `EEasingType.EaseOutQuad` 与 API `QuadOut` 冲突，未验证前不要抄示例名。
 
@@ -146,6 +146,7 @@ ugc/UGCAPI/UGCTweenSystem.lua:251                 -- 官方完成回调分发
 - 在 `HasAuthority()==true` 的服务端路径调 Tween，或用 Tween 改金币/仓库。Wiki 明确只在客户端生效。
 - 模块加载时创建 Tween。Widget 尚未 Construct，回调目标为空。
 - 同一按钮连点创建多个缩放 Tween。先 `IsTweenValid`，有效则 `KillTween`；但 `IsTweenValid` 在句柄已销毁后仍可能返回 `true`，不能作为唯一防线。
+- **在「上一段 Tween 刚自然完成、完成回调尚未摘除句柄组」的窗口内再次起同键 Tween**：`StartTween → KillByKey → KillTween` 会对已结束句柄再 Kill，命中 `Map.h:586 Pair != nullptr`。pet_paradise 2026-10-09 PIE（DebugID `_dkck7q5uqmnir8`）实测：同一按钮 3 次连点，后一次点击落在上一段点击缩放链（0.08+0.22+0.15s）的完成窗口内即触发断言闪退；规避方式是把「无操作/复用分支」的点击反馈动效去掉，只在真正执行业务动作时播放（改后 `_dkck7q5uqmo8w7` 同场景无断言）。
 - 多个控件共享同一句柄后各自 `KillTween`。第 2 次调用触发 `Map.h:586 Pair != nullptr` 断言，客户端卡住数秒后 `appError` 闪退。
 - 在 Tween 的完成回调里 Kill 自己。完成回调触发时 Tween 已结束，只做视觉复位与清空引用。
 - 把 `UUserWidget.PlayAnimation` 当 Lua 标准入口。该页 Language 是 `cpp`，官方 UI Wiki 无用法。
@@ -159,9 +160,10 @@ ugc/UGCAPI/UGCTweenSystem.lua:251                 -- 官方完成回调分发
 - [绿洲通用 UI 编辑规范与排错](./绿洲通用UI编辑规范与排错.md)
 - [UI 页面切换与 Widget 生命周期](./UI页面切换与Widget生命周期.md)
 - [2026-09-10 UI 动效与 Tween](../来源记录/2026-09-10_UI动效与Tween.md)
-- [IslandAuctionKing 线索动效 Tween 重复 Kill 断言闪退（项目证据）](../../IslandAuctionKing/日志证据/2026-09-16_线索动效Tween重复Kill断言闪退.md)
-- [pet_paradise UI 动效方案与 Tween 落地（含可复用库 UIMotionKit 参考实现）](../../pet_paradise/蓝图与UI/2026-09-17_UI动效方案与Tween落地.md)
-- [pet_paradise 新手教程三缺陷：遮罩误用背景 / 数值滚动覆盖步骤文本 / 传送坐标出触发盒](../../pet_paradise/开发记录/2026-09-18_新手教程面板半透明与步骤文本与清洗区按钮.md)
+- [IslandAuctionKing 线索动效 Tween 重复 Kill 断言闪退（项目证据）](../../../IslandAuctionKing/日志证据/2026-09-16_线索动效Tween重复Kill断言闪退.md)
+- [pet_paradise UI 动效方案与 Tween 落地（含可复用库 UIMotionKit 参考实现）](../../../pet_paradise/蓝图与UI/2026-09-17_UI动效方案与Tween落地.md)
+- [pet_paradise 新手教程三缺陷：遮罩误用背景 / 数值滚动覆盖步骤文本 / 传送坐标出触发盒](../../../pet_paradise/开发记录/2026-09-18_新手教程面板半透明与步骤文本与清洗区按钮.md)
+- [pet_paradise 2026-10-09 iPad11 仓库页双窗口日志复核与修复加固](../../../pet_paradise/开发记录/2026-10-09_iPad11仓库页双窗口日志复核与修复加固.md)
 
 ## 待查证
 

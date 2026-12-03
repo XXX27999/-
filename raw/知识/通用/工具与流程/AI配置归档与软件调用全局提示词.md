@@ -151,3 +151,11 @@ Get-Content 'D:\知识库\和平精英绿洲起源\工具\AI配置归档\全局�
 4. ~~UGCAskQ 端口 `12463` 是否为编辑器固定端口（三处配置均硬编码），未做跨启动实测。~~ **已确认（用户确认，2026-09-16）**：`12463` 是本机编辑器的**固定端口**，三处硬编码即为正确写法，无需自动发现。剩余未查证项：与官方默认 `33444` 的取值差异成因。
 5. Codex 链路应走 `57321`（现网 `config.toml` 的 `base_url`）还是 `8787`（`AGENTS.md` 硬性要求），两处结论冲突，需实测判定。
 6. Codex Desktop 是否将 `AGENTS.md` 作为同一稳定前缀发送、是否设置显式缓存断点，未抓包验证；WorkBuddy 规则合并顺序和缓存行为同样未查证。
+
+## 九、交付批次 Git 备份（2026-12-03）
+
+1. **规则落点**：`~/.omp/agent/RULES.md` 新增「交付批次 Git 备份（强制）」小节，并同步部署快照 `工具\AI配置归档\plugins\omp\packages\knowledge-reuse\RULES.snapshot.md`；两文件要求逐字节一致，以 `sha256sum` 与 `cmp` 为证据。该快照是部署对应快照，不是运行副本，也不是新增的独立仓库。
+2. **触发与粒度**：一次用户请求构成的可交付修改批次完成并取得最低验收证据后，为所改的每个 Git 仓库各建 `backup/YYYYMMDD-HHMMSS-主题-短唯一后缀` 分支并推送到既有 remote；单次 `edit`/保存不建分支，批次无变更不备份。工程改动归工程仓库、知识改动归知识仓库，不混提交。
+3. **提交与边界**：只提交本批自改精确差异，用宿主 `eval` 的 `commit.draft()`/`only`/`take` 选择性提交，禁止 `git add -A`、`git add .`、`git commit -a`；不夹带其他脏改动、凭据、token、数据库、日志、缓存与临时截图；不 force push、不删分支、不改写 remote、不新建公开仓库、不覆盖或切换主分支，脏 worktree 不执行 `checkout`/`reset`/`stash`/`rebase`/`merge`/`clean`；推送后以 `git ls-remote --heads origin refs/heads/<branch>` 的 SHA 与本次 commit 一致为成功，缺仓库/remote 或鉴权失败如实报 blocked。
+4. **职责**：备份义务由执行该批次的子代理收尾，主控只消费 commit SHA 与 remote SHA 证据、不代跑 Git；本条不改变既有角色边界、门禁与硬错误处理，也不构成「自动放行一切」。
+5. **生效边界（2026-12-03）**：规则写入后于下一次会话开始或会话级重建（新会话、`/clear`、`/new`）生效；当前会话已注入的旧规则不回溯，无需重启 OMP。

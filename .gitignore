@@ -25,6 +25,7 @@
 **/.venv/
 /工具/工具输出/
 /工具/安卓平台工具/
+/工具/TraeWork账号与积分管理器/runtime-temp/
 
 # Generated asset dumps are reproducible from the editor and can be very large.
 **/_JsonOutput/

@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 import webbrowser
@@ -672,6 +673,244 @@ def launch_omp(base_url, project, store, item=None, pending=None, task_name=None
                        + (f"交接待提交队列仍有 {pending_recovery} 条未恢复，已保留等待下次重试。" if pending_recovery else "")}
 
 
+ANTIGRAVITY_MODELS = ("", "flash", "flash_lite", "pro")
+
+
+def antigravity_daemon_dir():
+    """Antigravity 2.0 Language Server daemon 状态文件目录。"""
+    return Path.home() / ".gemini" / "antigravity" / "daemon"
+
+
+def antigravity_projects_dir():
+    """Antigravity 2.0 项目注册目录。"""
+    return Path.home() / ".gemini" / "config" / "projects"
+
+
+def _normalize_local_path(value):
+    """将 file:// URI 或 Windows 本地路径规范化为可比对的小写路径字符串。"""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if raw.lower().startswith("file://"):
+        parsed = urlsplit(raw)
+        path_text = unquote(parsed.path or "")
+        # file:///d:/... 在 Windows 上会多出前导 '/'
+        if len(path_text) >= 3 and path_text[0] == "/" and path_text[2] == ":":
+            path_text = path_text[1:]
+        raw = path_text
+    try:
+        resolved = str(Path(raw).resolve())
+    except OSError:
+        resolved = raw
+    return os.path.normcase(os.path.normpath(resolved)).rstrip("\\/")
+
+
+def find_antigravity_project_id(project_path, projects_dir=None):
+    """按工程本地路径匹配 Antigravity 2.0 的 projectId；未命中返回 None。"""
+    target = _normalize_local_path(project_path)
+    if not target:
+        return None
+    root = Path(projects_dir) if projects_dir is not None else antigravity_projects_dir()
+    if not root.is_dir():
+        return None
+    for path in sorted(root.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not data.get("id"):
+            continue
+        resources = ((data.get("projectResources") or {}).get("resources")) or []
+        if not isinstance(resources, list):
+            continue
+        for res in resources:
+            if not isinstance(res, dict):
+                continue
+            git_folder = res.get("gitFolder") or {}
+            uri = git_folder.get("folderUri") or ""
+            if uri and _normalize_local_path(uri) == target:
+                return str(data["id"])
+    return None
+
+
+def discover_antigravity_daemons(daemon_dir=None):
+    """读取 Antigravity 2.0 daemon 描述文件，按修改时间倒序返回。"""
+    root = Path(daemon_dir) if daemon_dir is not None else antigravity_daemon_dir()
+    if not root.is_dir():
+        return []
+    candidates = []
+    for path in sorted(root.glob("hub_*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        port = data.get("httpPort")
+        token = data.get("csrfToken")
+        if isinstance(port, int) and port > 0 and isinstance(token, str) and token:
+            candidates.append({
+                "httpPort": port,
+                "csrfToken": token,
+                "pid": data.get("pid"),
+                "lsVersion": data.get("lsVersion") or "",
+            })
+    return candidates
+
+
+def call_antigravity_service(http_port, csrf_token, method, payload, timeout=5):
+    """调用本机 Antigravity 2.0 ConversationService Connect HTTP+JSON 接口。"""
+    url = f"http://127.0.0.1:{int(http_port)}/product.v1.ConversationService/{method}"
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Connect-Protocol-Version": "1",
+            "x-antigravity-csrf-token": csrf_token,
+        },
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8")
+    return json.loads(raw) if raw else {}
+
+
+def antigravity_prompt(base_url, project, item, feedback_count=0, view_plan=False,
+                       handoff_run=None, handoff_seq=0):
+    """生成发给 Antigravity 2.0 的中文首条任务提示词。"""
+    project_id = project["id"]
+    item_id = item["id"]
+    project_dir = (project.get("path") or "").strip()
+    lines = [
+        "你是由「绿洲功能与 Bug 管理器」启动的 Antigravity 2.0 会话。用户已在管理器页面点击按钮，授权你解决下面指定条目。",
+        f"管理器地址：{base_url}（本机固定地址，可用 GET /api/health 核对服务身份）。",
+        f"项目 ID：{project_id}",
+        f"工程目录：{project_dir}",
+        f"处理范围：只处理条目 ID {item_id}。先读取 GET {base_url}/api/items/{item_id}，再读取它的历史记录 GET {base_url}/api/items/{item_id}/records、最新交接 GET {base_url}/api/items/{item_id}/handoff 和附件。",
+        "该条目即使已经是已完成状态也可以复核；不要擅自回退状态，也不要处理其他条目或其他项目。",
+        "状态语义：pending_verification（待验证）表示代码/资产已改但尚未完成 PIE 或实机验收，计入未完成，禁止当作已完成；只有真实执行并验证通过后才能标 done；未改完、失败或阻塞不得标为 pending_verification，应保持 todo/in_progress/blocked。",
+        "PIE/实机运行态测试默认由用户自行执行；未获得用户明确 PIE 测试授权时，只做静态与逻辑检查，状态保持 pending_verification，并交付测试前置、进入路径、操作步骤、预期结果与失败反馈字段。",
+    ]
+    if feedback_count > 0:
+        lines.append(
+            f"该条目已累计 {feedback_count} 条二次反馈；records 接口按 created_at 升序返回，最后一条 kind=feedback 即最新反馈，"
+            "本次以它作为处理重心，不要把更早的问题当成待解决项。"
+        )
+    lines.extend(record_priority_lines()[:5])
+    lines.extend(plan_prompt_lines(project, view_plan=view_plan))
+    lines.extend([
+        "开始前读取条目描述、历史记录、最新交接与附件，并查看工程内现有规则和相关代码。",
+        "结束前必须完成管理器双回写（缺一不可，且回写后需 GET 回读确认）：",
+        f"1. 反馈方案回写（records）：调用 POST {base_url}/api/items/{item_id}/records，提交 JSON 字段 kind=\"solution\"、title、plan、result、verification、status（pending_verification / done / blocked；未完成 PIE/实机验收时只能写 pending_verification，不得标 done）。",
+        f"2. 交接文档回写（handoff）：调用 POST {base_url}/api/items/{item_id}/handoff 追加结构化交接记录，禁止直接手改交接 .md 文件。提交 JSON 字段：event_id、observed_at（ISO 时间戳）、session_id、agent_id、base_seq（当前最新 seq={handoff_seq}，以实际 GET /handoff 返回为准）、event_kind（final / checkpoint / interrupted / error）、confirmation_level=\"model_confirmed\"，以及 8 个必填字符串小节：done、changes、evidence、unverified、unfinished、blocked、observation、next_steps（未观察到的运行态事实写“未知＋最后观测时间”）。",
+    ])
+    if handoff_run:
+        lines.append(
+            f"本次交接接口请求头凭据：X-Handoff-Run: {handoff_run['run_id']} ；X-Handoff-Capability: {handoff_run['capability']}"
+        )
+    lines.extend([
+        "只有真正执行并验证通过后，才可将状态标记为 done；游戏修改完成但尚未做 PIE/实机验收时，状态记为 pending_verification（待验证），不能说 done。",
+        "不要删除条目或其他项目数据，不要越到其他项目或其他条目。",
+    ])
+    return "\n".join(lines)
+
+
+def launch_antigravity_item(base_url, project, store, item, task_name=None, view_plan=False,
+                            model=None, daemon_dir=None, projects_dir=None, caller=None,
+                            handoff=None):
+    """通过 Antigravity 2.0 ConversationService 创建新对话并立即提交条目解决任务。"""
+    raw_path = (project.get("path") or "").strip()
+    if not raw_path or not os.path.isabs(raw_path):
+        raise ManagerError("项目工程目录不是本机绝对路径：" + (raw_path or "（空）"), 400)
+    if not Path(raw_path).is_dir():
+        raise ManagerError("项目工程目录不存在：" + raw_path, 400)
+
+    call = caller or call_antigravity_service
+    daemons = discover_antigravity_daemons(daemon_dir=daemon_dir)
+    if not daemons:
+        raise ManagerError("未检测到 Antigravity 2.0 daemon 状态文件，请先启动 Antigravity 2.0", 503)
+
+    active = None
+    last_error = ""
+    for candidate in daemons:
+        try:
+            call(candidate["httpPort"], candidate["csrfToken"], "ListConversations", {"pageSize": 1}, timeout=2)
+            active = candidate
+            break
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            last_error = str(exc)
+            continue
+    if active is None:
+        raise ManagerError(
+            "未检测到正在运行的 Antigravity 2.0 服务，请先打开 Antigravity 2.0"
+            + (f"（最近探活失败：{last_error}）" if last_error else ""),
+            503,
+        )
+
+    handoff = handoff or HandoffStore(store.database)
+    handoff.init_item(item)
+    latest_handoff = handoff.latest(item)
+    handoff_seq = int(latest_handoff.get("seq") or 0)
+    binding = handoff.register_run(
+        base_url=base_url,
+        database=store.database,
+        project_id=project["id"],
+        scope="item",
+        item_ids=[item["id"]],
+        active_item_id=item["id"],
+    )
+
+    feedback_count = sum(1 for row in store.records(item["id"]) if row.get("kind") == "feedback")
+    prompt = antigravity_prompt(
+        base_url,
+        project,
+        item,
+        feedback_count=feedback_count,
+        view_plan=view_plan,
+        handoff_run=binding,
+        handoff_seq=handoff_seq,
+    )
+    title = (task_name or "").strip()
+    agy_project_id = find_antigravity_project_id(raw_path, projects_dir=projects_dir)
+
+    payload = {
+        "tags": ["oasis-manager"],
+        "prompt": [{"text": prompt}],
+    }
+    if title:
+        payload["title"] = title
+    if agy_project_id:
+        payload["projectId"] = agy_project_id
+    if model:
+        payload["model"] = model
+
+    try:
+        resp = call(active["httpPort"], active["csrfToken"], "CreateConversation", payload, timeout=10)
+    except (OSError, urllib.error.URLError, ValueError) as exc:
+        handoff.drop_run(binding["run_id"])
+        raise ManagerError("调用 Antigravity 2.0 CreateConversation 失败：" + str(exc), 502) from exc
+
+    conv = resp.get("conversation") if isinstance(resp, dict) else None
+    conv_id = str((conv or {}).get("id") or "").strip()
+    if not conv_id:
+        handoff.drop_run(binding["run_id"])
+        raise ManagerError("Antigravity 2.0 返回缺少 conversation.id", 502)
+
+    return {
+        "created": True,
+        "conversation_id": conv_id,
+        "title": title,
+        "project_id": agy_project_id or "",
+        "view_plan": bool(view_plan),
+        "model": model or "",
+        "ls_port": active["httpPort"],
+        "run_id": binding["run_id"],
+    }
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -685,6 +924,7 @@ class Server(ThreadingHTTPServer):
         # 相邻桌面创建请求必须串行：Tern 不接受并发 new tab，且 run/载荷顺序会被打乱。
         # 只锁这一条链路，不锁整个服务器，读接口与其它写接口照常并发。
         self.desktop_launch_lock = threading.Lock()
+        self.antigravity_launch_lock = threading.Lock()
         # 只读实例的 base_url 仍固定指向 loopback：OMP 提示与集成信息不得使用内网地址
         self.base_url = (f"http://127.0.0.1:{self.server_address[1]}" if read_only
                          else f"http://{address[0]}:{self.server_address[1]}")
@@ -752,6 +992,48 @@ class Handler(BaseHTTPRequestHandler):
             return action()
         finally:
             lock.release()
+
+    def launch_antigravity_locked(self, action):
+        """串行化 Antigravity 2.0 对话创建，避免双击重复建会话。"""
+        lock = self.server.antigravity_launch_lock
+        if not lock.acquire(blocking=False):
+            raise ManagerError("已有 Antigravity 2.0 对话正在创建，请等待返回后再试；不要重复点击", 409)
+        try:
+            return action()
+        finally:
+            lock.release()
+
+    def read_open_antigravity_body(self):
+        """启动 Antigravity 2.0 请求体：task_name、view_plan、model。"""
+        body = self.read_json()
+        unknown = sorted(set(body) - {"task_name", "view_plan", "model"})
+        if unknown:
+            raise ManagerError("启动 Antigravity 2.0 接口不接受字段：" + "、".join(unknown))
+        if "task_name" not in body:
+            name = None
+        else:
+            name = body["task_name"]
+            if name is None:
+                name = ""
+            elif not isinstance(name, str):
+                raise ManagerError("task_name 必须是字符串")
+            name = name.strip()
+            if "\r" in name or "\n" in name:
+                raise ManagerError("task_name 不得包含换行")
+            if len(name) > 80:
+                raise ManagerError("task_name 不得超过 80 个字符")
+        view_plan = body.get("view_plan", False)
+        if not isinstance(view_plan, bool):
+            raise ManagerError("view_plan 必须是布尔值")
+        model = body.get("model", "")
+        if model is None:
+            model = ""
+        elif not isinstance(model, str):
+            raise ManagerError("model 必须是字符串")
+        model = model.strip()
+        if model not in ANTIGRAVITY_MODELS:
+            raise ManagerError("不支持的 Antigravity 模型档位：" + model)
+        return name, view_plan, model
 
     def read_open_omp_body(self):
         """启动 OMP 请求体：可选字符串 task_name、可选布尔 run_as_admin 与 view_plan，其它字段一律拒绝。
@@ -916,7 +1198,8 @@ class Handler(BaseHTTPRequestHandler):
                                       "attachment_purposes": list(ATTACHMENT_PURPOSES),
                                       "statuses": list(STATUSES), "categories": list(CATEGORIES),
                                       "handoff": "v1", "launch_target": LAUNCH_TARGET,
-                                      "desktop": DESKTOP_CAPABILITY})
+                                      "desktop": DESKTOP_CAPABILITY,
+                                      "antigravity_launch": True})
         if parts == ["integration"] and read:
             return self.respond(200, integration(self.server.base_url, store.database))
         if parts == ["export"] and read:
@@ -977,6 +1260,17 @@ class Handler(BaseHTTPRequestHandler):
                 lambda: launch_omp(self.server.base_url, project, store=store, item=item,
                                    task_name=name, run_as_admin=run_as_admin, view_plan=view_plan,
                                    handoff=self.server.handoff))
+        elif len(parts) == 3 and parts[0] == "items" and parts[2] == "open-antigravity" and method == "POST":
+            task_name, view_plan, model = self.read_open_antigravity_body()
+            item = store.item(parts[1])
+            project = store.project(item["project_id"])
+            name = fallback_task_name(item["title"]) if task_name is None else task_name
+            result = self.launch_antigravity_locked(
+                lambda: launch_antigravity_item(
+                    self.server.base_url, project, store=store, item=item,
+                    task_name=name, view_plan=view_plan, model=model,
+                    handoff=self.server.handoff,
+                ))
         elif len(parts) == 3 and parts[0] == "items" and parts[2] == "handoff":
             if read:
                 result = self.handle_handoff_latest(parts[1], query)

@@ -51,6 +51,12 @@
    - 任何 `UButton`（含页签按钮、复选开关按钮、二级兑换/取消按钮）的 `WidgetStyle` 四态（`Normal`/`Hovered`/`Pressed`/`Disabled`）必须全部通过 `ObjectToolset.SetProperties` 直贴定制 `Texture2D`，并显式设 `ResourceName="None"`、`DrawAs="Image"`、`Margin=0`、`TintColor=(1,1,1,1)`。
    - 上线/交测前用只读脚本硬审计：**全部 `UButton` 4 态 `ResourceObject` 缺口 = 0，`Button.png` 残留 = 0**。
 
+3. **门禁 3：`CanvasPanel` 内文本严格上下居中用 `bAutoSize=True + Alignment=(0.5, 0.5)`**
+   - 位于固定高度容器背景（顶部货币栏、标题横幅、角标）上的 `UTextBlock` 若用固定宽高槽位 + 顶对齐，UE `TextBlock` 会按文字框顶部对齐，实机出现整体偏上未垂直居中。
+   - **做法**：在 `CanvasPanelSlot` 下开启 `bAutoSize=True`、`Alignment=(0.5, 0.5)`，并把 `Offsets.Left/Top` 设在背景有效区域正中心即可自动水平+垂直双居中；在 `UButton` 内部则需通过 `ButtonSlot` 同时设 `HorizontalAlignment=HAlign_Center`、`VerticalAlignment=VAlign_Center` 与 `Padding.Top/Bottom=0`。
+4. **门禁 4：长文本与多商品卡片列表必配 `UScrollBox` + `Clipping=ClipToBounds`**
+   - 固定尺寸面板内若放置超过 3 行富文本（如概率公示）或 4 张以上含多行说明的商店卡片，不得硬塞在无裁剪 `CanvasPanel` 内溢出底框；应挂载 `UScrollBox`（开 `ClipToBounds`），内部长列表嵌套 `SizeBox(固定内容高度) -> CanvasPanel`，卡片内左侧图标 `X` 与中部文字 `X` 必须保留清晰间隔（`titleLeft > iconRight`），且短文本开 `ClipToBounds` 防止压框重叠。
+
 ---
 
 ## 四、验收检查清单

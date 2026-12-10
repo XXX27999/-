@@ -34,6 +34,8 @@
    - **退出与销毁（`OnCloseClicked` + `Destruct` 幂等调用 `Exit(tag)`）**：
      1. 清除 `_activeTags[tag] = nil`；
      2. 仅当 `next(_activeTags) == nil`（最外层全屏 UI 也关闭）时，调用 `WidgetLayoutHelper.ForceSetLayout(<默认游玩布局路径>)` 恢复默认主界面布局，并恢复底层入口面板 `SelfHitTestInvisible`。
+   - **缓存实例复用边界（2026-12-10 `WBP_PetDex` 实测补齐）**：
+     - 入口脚本（如 `OpenShop`）若复用 `UIUtils.LoadedUIWidgets[name]` 缓存实例（仅 `SetVisibility(Visible)` + `RefreshAll()`），不会再次触发 `Construct()`；全屏 UI 应暴露 `EnsureHudHidden()`（内部调用 `FullScreenHudGuard.Enter(tag)`），供 `Construct()` 与入口复用分支共用，避免首次关闭后二次重开漏隐藏原生 HUD。
 2. **全隐藏布局自带 49 控件周期强折叠兜底**：
    - `ShanDianZhuUI.lua` 在 `Construct()` 时立即使用 `NativeHudHider.Collapse`（`AddAdvancedCollapsedCount(w, 1)` + `SetAdvancedCollapsed(true)` + `SetVisibility(Collapsed)` + `HideWidget`）收起全部 49 个 `MainUI_*` 原生控件，并启 `0.5s` 定时兜底（在 `Destruct` 中 `ClearTimer` 清理）。
    - **严禁直接让普通业务 UI 脚本绕过 `WidgetLayoutHelper` 散落调用 `SetWidgetLayout`**，全部通过 `FullScreenHudGuard` + `WidgetLayoutHelper` 统一管理。

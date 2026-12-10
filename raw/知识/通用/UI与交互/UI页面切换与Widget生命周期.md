@@ -108,6 +108,48 @@
 - 项目实测：pet_paradise 2026-10-09 PIE（DebugID `_dkck7q5uqmo8w7`）连续 3 次触发仓库按钮后 `AllCount=1, SlottedCount=1`；预置 3 个仓库 UI 实例后点击一次，`SlottedCount` 回收为 1，且无 `Map.h:586` 断言。记录见 [2026-10-09 iPad11 仓库页双窗口日志复核与修复加固](../../../pet_paradise/开发记录/2026-10-09_iPad11仓库页双窗口日志复核与修复加固.md)。
 - 连点动效注意：防重复分支不应再次启动同一控件的点击缩放链——上一段 Tween「刚自然完成、完成回调尚未摘除句柄组」时再 `KillTween` 会触发 `Map.h:586 Pair != nullptr` 断言，详见 [绿洲 UI 动效与 Tween](绿洲UI动效与Tween.md)。
 
+### 7.3 `CreateWidgetAsync + AddToViewport` 控件的回收（GSZW 实测补充，2026-10-13）
+
+- 对「直接 `AddToViewport`（未走官方挂点槽）」的控件，`UGCWidgetUtility.HideWidget` + `DestroyWidget` 实测**不生效**（界面不消失）；需在销毁前调用 `RemoveFromViewport()`（或 `RemoveFromParent()`）。
+- 可复用回收序列：`HideWidget → RemoveFromSlot → RemoveFromViewport → RemoveFromParent → DestroyWidget`（每步 pcall + 日志，勿静默）。
+- UGC Lua **没有** `widget:GetClass()`（`attempt to call a nil value`）；类扫描回收所需的类需另找途径（本次以多候选+降级处理，未定论）。
+- 回调链（CreateWidgetAsync → OnCreatedCallback → OnWidgetCreated）内任何一步抛错会中断整个回调（错误形如 `CallLuaUFunction Failed: UFuncSig=[ClassLoadSuccessDelegate__DelegateSignature]`），**关键步骤（AddToViewport）必须放在可选逻辑之前**，可选逻辑一律 pcall。
+- 项目证据：[GSZW 玩家变身怪兽系统记录](../../../GSZW/开发记录/2026-10-13_玩家变身怪兽系统_单只闭环资产与脚本落地.md)。
+
+### 7.4 有效性查询必须是纯查询；复用页面的数据刷新按「绑定一次 + 变化格重绘」（pet_paradise 2026-12-04 离线验证）
+
+- 症状：仓库/页面打开后约 1 秒内消失，日志显示仍挂在 `UI.UISlot.MainUISlot_Low`，但界面被折叠；购买宠物后复用同一实例也看不到新格。
+- 根因：`UIUtils:IsWidgetValid` 先用 `UE.IsValid`，随后又用 `SetVisibility(HIDDEN)` 当“调用不报错即有效”的探针；本项目 `VISIBILITY.HIDDEN=1` 实际对应 `Collapsed`。调用方（仓库每秒 Buff 定时器）每秒判定一次，等于每秒把窗口折叠一次；`OpenShop` 复用分支只 `ShowWidget`，下一周期再被折叠。另：页面只在 `Construct` 里按初始 `#WarehouseData` 绘制/绑定，购买新增的宠物不会补格，复用实例也不刷新。
+- 可复用写法：
+  1. **有效性只查不改**：`UE.IsValid(obj)` 返回布尔；`UE.IsValid` 不可用或抛错时才回退 `UGCObjectUtility.IsObjectValid(obj)`，两者都不可用按无效处理。禁止用 `SetVisibility` / `ShowWidget` / 属性访问是否抛错来判有效；已销毁 UObject 的调用常只写 `LuaException` 日志，`pcall` 仍为 true。
+  2. **绑定一次**：固定数量按钮在首次构造时全部绑定，闭包用 `local Index = 循环变量` 固定当次索引，点击时再按索引读取当前数据，不在 `Construct` 捕获旧数据表。
+  3. **计数用容器官方接口**：`ULuaArrayHelper:Num()`（`Get` 为 0 起始；本项目该字段的 `[]` 读取按既有 1 起始写法使用），不要用普通表的 `#` 推断。
+  4. **按签名增量重绘**：每格保存 `{ PetActor, Name, TexturePath }`（空槽用 `Empty` 标记），每秒回调只重绘签名变化格；新增/移除/同数量替换都能命中，未变化格不重复 `LoadObject` / `SetBrushFromTexture`。空槽占位纹理模块级缓存一次。
+  5. **选中失效处理**：记录当前选中索引与签名；索引越界（宠物被移除）时回落到第一只并同步选择 RPC，仓库为空时清空本地 `PetStateUI` 展示；同索引数据被替换只同步本地展示与 Buff，不重复发选择 RPC。
+- 证据边界：pet_paradise 2026-12-04 条目 `991355bd39d34cc289e19bb0c25c7bc6` 使用工程外 lupa 2.8 / Lua 5.5 场景加载真实 `UIUtils.lua`、`text1.lua`，仅桩 UE/平台依赖，105 条断言通过；**未 PIE/真机**，窗口可见性、点击命中、真实网络复制时序待用户实测。项目记录见 `pet_paradise/ISSUE_LOG.md` 同日条目。
+
+### 7.5 真机证据修正（2026-12-07）：`GetAllWidgetsOfClass(Class, true)` 与 `ButtonSlot` 能力探测陷阱
+
+1. **禁止传 `bAddedToSlotOnly = true` 调用 `UGCWidgetUtility.GetAllWidgetsOfClass`**：
+   - 真机日志实锤（`pet_paradise`，2026-12-07）：当引擎控件池存在已 `DestroyWidget` 但未 GC 的 `Widget_C(invalid)` 时，`GetAllWidgetsOfClass(WidgetClass, true)` 会在官方实现内直接对未过滤的 invalid 对象执行 `IsWidgetAddedToSlot -> GetParent()`，持续抛出 `Call Function GetParent Error, expect UWidget, got ..._C(invalid)`（单次调用最多触发 12 条 `LuaException`）。
+   - 正确写法：一律只调 `UGCWidgetUtility.GetAllWidgetsOfClass(WidgetClass, false)`，先用 `UE.IsValid` / `UIUtils:IsWidgetValid` 过滤，**只对有效实例**调用 `UGCWidgetUtility.IsWidgetAddedToSlot(Widget)`。
+2. **不要对 `UButtonSlot` / `UWidgetSlot` 调用 `slot:GetClass()` 做能力探测**：
+   - `ButtonSlot` 在 Lua 绑定层不导出 `GetClass` 与 `SetSize`，导致 `className` 恒为 `nil`、能力缓存永不命中；27 格每次构造连抛 54 次 `LuaException`，实机日志实测单次打开卡死主线程 **719ms–747ms**，引发触屏连点二次弹窗。
+   - 正确写法：用 `tostring(slot)` 提取类型前缀（如 `ButtonSlot` 直接跳过），且失败结果必须落盘进缓存避免重复抛错。
+3. **入口重入/防抖与双挂载对称清理**：
+   - 使用 `AddToViewport` + `AddToSlot` 的页面，主动关闭路径必须在 `RemoveFromSlot` 后补齐 `RemoveFromViewport()`；入口需加状态重入锁与短时防抖，且复用分支要覆盖“存活但未挂槽”实例并补挂 `AddToSlot`。
+- 项目证据：[2026-12-07 pet_paradise 仓库打开显示两个页面修复](../../../pet_paradise/开发记录/2026-12-07_仓库打开显示两个页面修复.md)。
+
+### 7.6 可折叠入口区独立红点与蓝图/脚本兼容绑定规范（2026-12-10 实测）
+
+1. **红点与面板折叠态取交集，防折叠期间状态刷新导致红点悬空**：
+   - 主界面折叠入口区内每个按钮旁挂接的独立红点（`Image_*RedDot`）需在收起时设为 `Collapsed`；同时业务红点刷新函数（`Refresh*RedDot`）必须检查 `if self.bMenuExpanded == false then SetVisibility(Collapsed); return end`，最终显示态按 `(show and self.bMenuExpanded ~= false)` 判定，展开分支最后再统一调用一次各 `Refresh*RedDot()`。
+   - **初次展开不得误清既有红点**：`BindCollapseToggle()` 默认调 `SetMenuExpanded(true)` 时，只有当之前折叠保存过 `_SavedRedDotVisibility ~= nil` 时才写回红点可见性，避免首次展开把已点亮红点覆盖回 `Collapsed`。
+2. **局部辅助函数须位于折叠/初始化方法之前**：
+   - Lua 词法作用域内，`local function IsValidWidget(...)` 若定义在文件后半段，位于文件前半段的 `SetMenuExpanded` 调用会抛出 `attempt to call a nil value`；公共校验/查找辅助函数统一置顶。
+3. **入口点击绑定兼容 `UImage` 与 `UButton`**：
+   - 主界面新版图元入口常见由 `UImage` 代替 `UButton` 实现；代码绑定时应通过 `OnClicked`（`UButton`）与 `OnMouseButtonDownEvent`（`UImage`）双分支判别绑定并维护防重复绑定标记，且对旧版已删控件（如历史 `Button_23`）保持判空跳过。
+
 ---
 
 ## 八、相关页面

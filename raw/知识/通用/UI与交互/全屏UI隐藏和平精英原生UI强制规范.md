@@ -34,6 +34,8 @@
    - **退出与销毁（`OnCloseClicked` + `Destruct` 幂等调用 `Exit(tag)`）**：
      1. 清除 `_activeTags[tag] = nil`；
      2. 仅当 `next(_activeTags) == nil`（最外层全屏 UI 也关闭）时，调用 `WidgetLayoutHelper.ForceSetLayout(<默认游玩布局路径>)` 恢复默认主界面布局，并恢复底层入口面板 `SelfHitTestInvisible`。
+   - **缓存实例复用边界（2026-12-10 `WBP_PetDex` & `WBP_PetTempleMain` 实测补齐）**：
+     - 入口脚本（如 `OpenShop`）若复用 `UIUtils.LoadedUIWidgets[name]` 缓存实例（仅 `SetVisibility(Visible)` + `RefreshAll()`），不会再次触发 `Construct()`；全屏 UI 应暴露 `EnsureHudHidden()`（内部调用 `FullScreenHudGuard.Enter(tag)`），供 `Construct()` 与入口复用分支共用，避免首次关闭后二次重开漏隐藏原生 HUD。
 2. **全隐藏布局自带 49 控件周期强折叠兜底**：
    - `ShanDianZhuUI.lua` 在 `Construct()` 时立即使用 `NativeHudHider.Collapse`（`AddAdvancedCollapsedCount(w, 1)` + `SetAdvancedCollapsed(true)` + `SetVisibility(Collapsed)` + `HideWidget`）收起全部 49 个 `MainUI_*` 原生控件，并启 `0.5s` 定时兜底（在 `Destruct` 中 `ClearTimer` 清理）。
    - **严禁直接让普通业务 UI 脚本绕过 `WidgetLayoutHelper` 散落调用 `SetWidgetLayout`**，全部通过 `FullScreenHudGuard` + `WidgetLayoutHelper` 统一管理。
@@ -42,11 +44,11 @@
 
 ## 三、全屏 UI 配套双硬门禁（2026-12-10 PIE 实测踩坑增补）
 
-> 来源：`pet_paradise` `WBP_PetWheel` 首次 PIE 实机暴露「控件全显示设计态占位字且点击无反应、部分按钮显示 UE 默认灰色材质」。
+> 来源：`pet_paradise` `WBP_PetWheel` 与 `WBP_PetTempleMain` / `text1` 首次 PIE 实机暴露「控件全显示设计态占位字且点击无反应、部分按钮显示 UE 默认灰色材质」。
 
-1. **门禁 1：`ue.widget_add` 新增控件默认 `bIsVariable=False`，批建结束必须全设 `True` 并验 CDO**
-   - 经 `ue.widget_add` 创建的 `TextBlock`、`CanvasPanel`（切页签面板、结果弹窗等）默认 `bIsVariable=False`，编译蓝图不会将其暴露给 Lua 实例，导致运行时 `self.SlotTitle_1`、`self.Panel_PoolPage` 全为 `nil`，界面看似正常渲染却点击/刷新全失灵。
-   - **强制动作**：MCP 写入脚本末尾必须把所有非顶层根容器（`CanvasPanel_0`/`ScaleBox_Root`/`SizeBox_Stage` 之外）的控件批量设 `bIsVariable=True`，`ue.compile_blueprint(bp)` 后通过 `bp.GeneratedClass.get_cdo().get_property(<WidgetName>)` 逐项验证 0 缺失；Lua 侧同时配 `GetW(self, name)`（`self[name]` 优先 + `self:GetWidgetFromName(name)` 兜底）。
+1. **门禁 1：`ue.widget_add` / Python 工厂新建控件默认 `bIsVariable=False`，批建结束必须全设 `True` 并加 `GetWidgetFromName` 双保险**
+   - 经 `ue.widget_add` 或 `UGCWidgetBlueprintFactory` 创建的 `TextBlock`、`CanvasPanel`（切页签面板、卡片、结果弹窗等）默认 `bIsVariable=False`，编译蓝图不会将其暴露给 Lua 实例，导致运行时 `self.SlotTitle_1`、`self.Text_CoinBalance`、`self.Panel_StarUpOverlay` 全为 `nil`，界面看似正常渲染却点击/刷新全失灵。
+   - **强制动作**：MCP 写入脚本末尾必须从 `bp.WidgetTree.RootWidget` 递归遍历（`AllWidgets` 在某些加载时机可能为空），将所有需 Lua 读写的文本、面板与容器批量设 `bIsVariable=True`、`ue.compile_blueprint(bp)` 后回读确认 0 缺失；同时将按钮内装饰性子文案与非交互底图 `Visibility` 设为 `HitTestInvisible(3)` 防止拦截按钮点击；Lua 侧同时配 `ResolveWidget(self, name)`（缓存 → `self[name]` 优先 → `self:GetWidgetFromName(name)` 兜底）。
 2. **门禁 2：全屏 UI 内严禁残留 UE 默认灰按钮材质（`Button.png` / `ResourceObject=None`）**
    - 任何 `UButton`（含页签按钮、复选开关按钮、二级兑换/取消按钮）的 `WidgetStyle` 四态（`Normal`/`Hovered`/`Pressed`/`Disabled`）必须全部通过 `ObjectToolset.SetProperties` 直贴定制 `Texture2D`，并显式设 `ResourceName="None"`、`DrawAs="Image"`、`Margin=0`、`TintColor=(1,1,1,1)`。
    - 上线/交测前用只读脚本硬审计：**全部 `UButton` 4 态 `ResourceObject` 缺口 = 0，`Button.png` 残留 = 0**。
@@ -65,3 +67,5 @@
 - [ ] 全屏 UI 内嵌套打开子全屏弹窗（如自选箱 `WBP_PetSelectBox`）再关闭子弹窗时，原生 HUD 仍保持隐藏；全部全屏 UI 关闭后，原生主界面与大厅入口完整恢复。
 - [ ] 全屏 UI 的 `OnCloseClicked` 与 `Destruct` 均幂等调用 `FullScreenHudGuard.Exit`，异常销毁时不会永久锁死原生 HUD。
 - [ ] 目标蓝图所有需 Lua 读写的 `TextBlock`/`CanvasPanel`/`Image`/`Button`/`ProgressBar` 均满足 `bIsVariable=True` 且 CDO 可达；全部 `UButton` 四态无 `None` 和 `Button.png` 残留。
+- [ ] 单实例UI若存在回收重复旧窗口逻辑（如 `RetireOtherWarehouseInstances`），被回收旧窗口须打标 `_retiredBySingleGuard = true`，在 `Destruct` 中仅当未打标时才调用 `FullScreenHudGuard.Exit`，避免旧窗口延迟析构误退新窗口的原生 HUD 隐藏状态。
+- [ ] 在 UE Python 中对通过 `ue.widget_add` 新建的 `TextBlock`、`CanvasPanel`、`ScrollBox`、`SizeBox`、`Overlay` 开启变量暴露时，**不得仅依赖** `ue.widget_set_property(bp, name, 'bIsVariable', 'true')` 或 `ObjectToolset.SetProperties`，应直接设置 `w.bIsVariable = True` 后执行 `ue.compile_blueprint(bp)`，再验证 `cdo.get_property(name)` 不抛异常。

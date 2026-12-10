@@ -154,6 +154,8 @@ ugc/UGCAPI/UGCTweenSystem.lua:251                 -- 官方完成回调分发
 - 以为有现成「页面切换过渡」API。本地 Wiki 检索「页面切换」未命中 UI 过渡接口，要自己对旧页淡出、新页淡入。
 - **把面板自身背景当引导遮罩**（`PlayGuideSpotlight` 的 `Options.MaskWidget` 传面板背景图）。该函数会对遮罩 `PlayFade(0 → MaskOpacity, 默认 0.6)` 且不再复位，结果是整个面板永久停在 60% 不透明度（pet_paradise 2026-09-18 实测）。引导遮罩必须是独立的遮罩控件，显示前还要显式复位 `SetRenderOpacity(1.0)`。
 - **把业务文本当数值滚动文本**（`PlayLoadingProgress` 的第一个文本参数）。内部走 `PlayNumberRoll`，按 `%d%%` 逐帧 `SetText` 覆盖原文，且收尾对文本控件做强调缩放；「第 1 / 8 步」会被写成「0%」→「1%」（pet_paradise 2026-09-18 实测）。只有真正的百分比/数值文本才能接数值滚动；进度类动效的终值必须由业务数据驱动，且 `ToPercent` 要按真实百分比传（传 1 会把进度条缩到 1%）。
+- **切页与局部揭示动效作用于零散兄弟控件**：在 `WidgetSwitcher` 或独立平级摆放的卡片页中，直接对局部文字/底板分别做位移动效容易导致框与字分离错位；页签切换滑动/淡入应统一作用在整页父容器（如 `Panel_Pets`/`Panel_Bonds`/`Panel_Mile`），卡片缩放回弹应同时作用于外框与图标（且对重复点击当前页签/筛选项做 `prev == curr` 去重，避免连点同一页签踩 `Map.h:586`）。
+- **关闭退场 `PlayPanelClose` 未加防重入与降级兜底**：连点关闭按钮会触发两次 `PlayPanelClose`；且若 `UIMotionKit` 退场因 `ReducedMotion` 或异常返回 `nil` 时未兜底执行销毁回调，会导致弹窗关不掉或原生 HUD 锁死。关闭函数必须加 `_isClosing` 重入锁，并在 `OnFinished` 内设 `finished` 幂等标志与 `if not group and not finished then finishClose() end` 兜底。
 
 ## 相关页面
 

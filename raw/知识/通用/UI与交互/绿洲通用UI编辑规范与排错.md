@@ -4,6 +4,8 @@
 > 来源：[MCP UI 编辑与高保真还原知识库](./MCP-UI编辑与高保真还原知识库.md)、[蓝图与 MCP 写入流程](../工具与流程/蓝图与MCP写入流程.md)、[资源导入与路径规范](../配置与数据/资源导入与路径规范.md)、[PIE 调试与热更新边界](../工具与流程/PIE调试与热更新边界.md)、[2026-08-28 图鉴 UI 蓝图 MCP 高保真迭代](../来源记录/2026-08-28_图鉴UI蓝图MCP高保真迭代.md)
 > 官方 API 依据：[UWidget](../../../docs/api/class/Others/UWidget.md)、[UTextBlock](../../../docs/api/class/Others/UTextBlock.md)、[UImage](../../../docs/api/class/Others/UImage.md)、[UBorder](../../../docs/api/class/Others/UBorder.md)、[UButton](../../../docs/api/class/Others/UButton.md)、[UScrollBox](../../../docs/api/class/Others/UScrollBox.md)、[UCanvasPanel](../../../docs/api/class/Others/UCanvasPanel.md)、[UScaleBox](../../../docs/api/class/Others/UScaleBox.md)、[USizeBox](../../../docs/api/class/Others/USizeBox.md)、[FSlateBrush](../../../docs/api/cppstruct/F/FS/FSlateBrush.md)
 > 证据边界：控件属性和 MCP 写入流程来自本地官方 API 快照与真实编辑器回读；具体项目尺寸、颜色、素材路径属于 `IslandAuctionKing` 案例，不能直接当作所有项目的默认值。
+> 素材来源门禁：后续 UI 与网页预览的可见图形素材必须遵循 [UI 全量生图素材强制规范](./UI全量生图素材强制规范.md)；框架图标、默认图表和 CSS 装饰图形不得作为回退。
+> 样式真源门禁：UI 样式修改必须写进蓝图设计态，脚本只做数据绑定与状态切换，见 [UI 样式修改走蓝图设计态规范](./UI样式修改走蓝图设计态规范.md)。
 
 ## 1. 核心概念与应用场景
 
@@ -186,10 +188,10 @@ RightVBox → LeftVBox → MetricsHBox                  # ❌ 会因父非空而
 | `Visibility` | `Visible`、`Collapsed` 等显示状态 | 设计态占位控件可 `Collapsed`；运行时若有正式资源必须恢复为 `Visible`。 |
 | `UImage.Brush` | Image 实际绘制的 `FSlateBrush` | 修改贴图应写 `Brush`；`BrushImage` 不是本次验证的替代字段。 |
 | `UBorder.Background` | Border 背景画刷 | Border 使用 `Background`，不能套用 Image 的字段名。 |
-| `DrawAs` | 画刷绘制方式 | 框体类素材通常使用九宫格/可拉伸方式，但具体边距需按素材检查。 |
+| `DrawAs` | 画刷绘制方式（面板「绘制为」） | **默认必须选「图片」`Image(3)`**；只有需要九宫格拉伸的框体才用「盒体」`Box(1)`，且必须同时配好像素级 `Margin`。完整规则见下方「画刷绘制为固定规则」。 |
 | `ColorAndOpacity` / `BrushColor` | 控件或画刷 Tint | 使用原色素材时保持白色；深色 Tint 会与贴图颜色相乘。 |
 | `UTextBlock.Font.Size` | 文本字号 | 以最长文本和最窄布局验证；项目图鉴案例为 `14/13/14/14/12`，仅是案例值。 |
-| `UTextBlock.Justification` | 文本水平对齐 | 数值或收益列可右对齐；标题和类型列按网页基准选择。 |
+| `UTextBlock.Justification` / `UTextBlock.VerticalJustification` | 文本框内部文本的水平/垂直对齐 | 只控制文字在 TextBlock 内的位置；控件位置仍由 Slot、锚点和父容器决定。完整排错见 [绿洲 UMG 文本框内文本对齐与位置排错](./绿洲UMG文本框内文本对齐与位置排错.md)。 |
 | `ShadowOffset` / `ShadowColorAndOpacity` | 文本阴影 | 阴影透明度为 0 时不绘制；避免用阴影掩盖布局错误。 |
 | `ScaleBox` | 内容缩放 | 常规主 UI 使用统一缩放结构；PC 端需同时核对带 `Pc` 后缀的缩放字段。 |
 | `SizeBox.WidthOverride/HeightOverride` | 固定设计尺寸 | 1920×1080 是本项目采用的设计基准；同时确认对应 Override 开关。 |
@@ -198,6 +200,42 @@ RightVBox → LeftVBox → MetricsHBox                  # ❌ 会因父非空而
 | `MipGenSettings` | Mip 生成策略 | UI 贴图使用 `TMGS_NoMipmaps`，本地反射值为 `13`。 |
 | `CompressionSettings` / `CompressionQuality` | 贴图压缩 | UI 基线为 `TC_Default=0`、`TCQ_Highest=5`。 |
 | `SRGB` | 颜色空间 | UI 颜色贴图保持 `True`，导入后必须回读。 |
+
+### 画刷绘制为固定规则（默认「图片」，不是「盒体」）
+
+编辑器路径：控件详情 → `外观 Appearance` → `画刷` → **`绘制为`**（`FSlateBrush.DrawAs`）。截图中的目标状态就是「图片」，同段的 `平铺` 保持「无瓦片」，`图像大小` 等于贴图像素。
+
+| 素材用途 | 必须选择 | 枚举值 | `Margin` 行为 |
+| --- | --- | --- | --- |
+| 图标、徽记、整图、面板底图、按钮常态图 | **图片** | `Image` = 3 | 官方明确忽略 `Margin` |
+| 需要九宫格拉伸的框体、长条底板 | 盒体 | `Box` = 1 | 生效，按 `Margin` 做 3×3 拉伸 |
+| 只画边框、中心留空 | 边框 | `Border` = 2 | 生效 |
+| 实心圆角块 | 圆角框 | `RoundedBox` = 4 | 生效 |
+
+强制规则：
+
+1. **默认且优先选「图片」**。凡是「一张图按原比例显示」的控件（图标、整图面板、按钮底图）都必须用 `Image`，不要用 `Box`。
+2. **选「盒体」必须同时给出 `Margin` 像素值并截图验证**。`Box` 会把整图拆成 3×3，边角按 `Margin` 拉伸；没配 `Margin` 的 `Box` 会让画面整体变形、边角发糊，是最常见的「图片被拉坏」原因。
+3. **`Image` 模式下 `Margin` 无效**，不要试图用 `Margin` 微调 `Image` 的位置或留白，留白应在素材生产端消灭（见 [UI 生图素材零留白满幅规范](./UI生图素材零留白满幅规范.md)）。
+4. **`平铺` 只在 `Image` 下生效**，普通 UI 保持「无瓦片」；需要重复底纹时才改，并回读 `Tiling`。
+5. **`图像大小` 等于贴图像素或设计尺寸**，改完回读 `Brush.ImageSize`；不要让它停在旧贴图的数值。
+6. **`颜色和不透明度` 默认 `R=G=B=A=1`**，保持「继承」不勾；确需染色时只在一处定义（蓝图 `Brush.TintColor` 或控件 `ColorAndOpacity`，不要两处相乘）。
+7. **`是增强图像`（`bIsDynamicallyLoaded`）默认不勾**，普通 UI 贴图不要开。
+8. **写入顺序**：`Brush.ResourceObject` → `DrawAs` → `ImageSize` → `TintColor` → 回读四项。先设 `Box` 再换图会保留旧 `Margin`，这是「换图后比例不对」的典型来源（见 [2026-10-30 UMG 画刷资源替换与九宫格 Margin 实测](./2026-10-30_UMG画刷资源替换与九宫格Margin实测.md)）。
+
+`UBorder` 的背景画刷走 `Background.DrawAs`，选用规则与 `UImage.Brush.DrawAs` 完全相同；不要混用字段名，也不要在同一位置叠一层 `Image` 和一层 `Border` 各画一次图案。
+
+判定与排错：
+
+| 现象 | 原因 | 修复 |
+| --- | --- | --- |
+| 图片整体被拉伸、边角发糊 | `DrawAs=Box` 且 `Margin` 为 0 或沿用旧值 | 改回「图片」；确需九宫格时先按素材量 `Margin` |
+| 换图后比例不对、边缘多出一圈 | 旧 `Box` + 旧 `Margin` 残留 | `DrawAs=Image` + 重写 `ImageSize` |
+| 图标显示成九宫格碎块 | 把图标当框体设了 `Box` | 图标一律 `Image` |
+| 设了 `Margin` 但画面毫无变化 | `DrawAs=Image` 时 `Margin` 被忽略 | 改 `Box`/`Border`，或不用 `Margin` |
+| 平铺设置无效 | `Tiling` 仅在 `Image` 下生效 | 先确认 `DrawAs=Image` |
+
+MCP 回读判据：`Brush.DrawAs == 3`（图片）、`Brush.Tiling == 0`（无瓦片）、`Brush.ImageSize` 与贴图尺寸一致、`Brush.TintColor` 为白色。任何一项不符都不得宣称样式已落地。
 
 ### 控件位置与尺寸准确性
 
@@ -229,6 +267,10 @@ RightVBox → LeftVBox → MetricsHBox                  # ❌ 会因父非空而
   **原因分析**：`UTextLayoutWidget.AutoWrapText` 默认关闭；编辑器 Wrapping 分组里的「自动包裹文本」未勾选，或 Slot 没有确定宽度。
   **解决办法**：勾选自动包裹文本，并固定文本框宽度。完整步骤见 [绿洲 UMG 文本自动包裹与换行](./绿洲UMG文本自动包裹与换行.md)。
 
+- **问题现象**：文本框外框位置看起来正确，但文字在框内偏上、偏下或偏到中间。
+  **原因分析**：`Justification` / `VerticalJustification` 控制的是 TextBlock 内部文本排版；当它们分别为 `Center(1)` / `Middle(1)`，或 `Margin`、换行后的内容高度发生变化时，文字会重新居中。`UCanvasPanelSlot.Alignment` 只移动整个控件，不会修正框内文字。
+  **解决办法**：先回读实际控件类和两个对齐枚举；目标为左上角排版时使用 `Left(0)` + `Top(0)`，目标确实为框内居中时才使用 `Center(1)` + `Middle(1)`。完整说明见 [绿洲 UMG 文本框内文本对齐与位置排错](./绿洲UMG文本框内文本对齐与位置排错.md)。
+
 - **问题现象**：Image 显示白色方块或名称栏白底遮挡素材。  
   **原因分析**：`Brush` 未绑定正式贴图，或设计器默认占位绘制仍可见。  
   **解决办法**：先检查 Texture2D 类型和尺寸，再设置 `UImage.Brush` 或 `UBorder.Background`；设计态无运行时资源时将占位 Image 设为透明并 `Collapsed`，运行时有资源时恢复白色 Tint 和 `Visible`。
@@ -256,6 +298,14 @@ RightVBox → LeftVBox → MetricsHBox                  # ❌ 会因父非空而
 - **问题现象**：蓝图改完后 PIE 中仍显示旧 UI。  
   **原因分析**：蓝图、组件、初始化和事件修改不属于普通 Lua 函数体热更新范围。  
   **解决办法**：保存并编译蓝图，停止旧 PIE，重新启动 PIE；不要仅执行 Lua 热加载判断蓝图修改是否生效。
+
+- **问题现象**：全屏 UI 打开后按钮 `BindButton` 成功但整面界面全部无法点击（Hover/Click 零触发）。  
+  **原因分析**：根 `CanvasPanel` 中全屏背景图 `Img_Bg`（`Visibility=Visible` 以拦截穿透到 3D 场景的空白点击）排列在前景 `ScaleBox` 之后且两者同为 `ZOrder=0`，导致底图盖在所有交互控件上方吃掉了全部鼠标/触控事件（`pet_paradise` `WBP_PetTempleMain` PIE `dkck7rnmkpfm57` 实证）。  
+  **解决办法**：显式将前景 `ScaleBox` 的 `CanvasPanelSlot.ZOrder` 设高于背景底图（如 `5 > 0`，与 `WBP_PetWheel` 一致），并尽量让背景底图作为根 `CanvasPanel` 的第一个子节点（`ZOrder=0`），前景容器放在后方；注意此场景不同于同容器多层按钮格覆盖（详见 [本引擎UMG画布ZOrder与裁切实测](./2026-09-22_本引擎UMG画布ZOrder与裁切实测.md)），改后需在 PIE 实测点击确认。
+
+- **问题现象**：弹窗内部子卡片、滚动表数值与底部按钮大面积溢出背景木框外沿，或被角落花纹/滚动条/标题金星遮挡，单按钮未居中。  
+  **原因分析**：弹窗底图 PNG（如 `T_StarUp_PanelBg`）四周含大面积透明留白与厚装饰边框（纯内纸面仅占总图约 68% 宽 × 65% 高），内部子卡贴图（如 `T_PetWheel_SlotCard`）四角又带内凹花纹，且 `ScrollBox` 未给右侧滚动条留通道；若按弹窗总宽高直观设边距，必然全体冲出框外；条件隐藏右侧按钮时静态偏左槽位也会失衡。  
+  **解决办法**：先用 PIL 对底图 PNG 扫出透明外沿（wood outer）和纯净内纸面（inner cream）归一化百分比区间；所有内容控件必须落在内纸面再内缩 `≥10~30px` 安全区内；`ScrollBox` 内 `SizeBox` 宽度至少比 `ScrollBox` 窄 `28~32px` 留出滚动条，且卡片内右侧文本距边保留 `≥48~64px` 避开内角花纹；存在条件显隐按钮时，在 `Refresh` 阶段按分支调用 `Slot:SetPosition` 动态切换单按钮居中与双按钮对称位置；交付前用真实导出贴图做 1920×1080 合成图目视验证（案例见 [神宠圣殿与宠物星魂突破实现](../../../pet_paradise/开发记录/2026-12-09_神宠圣殿与宠物星魂突破实现.md)）。
 
 ## 5. 优化建议与注意事项
 
